@@ -1,0 +1,22 @@
+# Dados -- não versionar (são grandes; instruções de download vão no README)
+OTU_2d/
+OTU_3d/
+
+# Checkpoints e resultados gerados pelo treino/avaliação
+checkpoints/
+results/
+*.pth
+*.pt
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Ambientes virtuais
+venv/
+env/
+.venv/
+
+# Sistema
+.DS_Store
