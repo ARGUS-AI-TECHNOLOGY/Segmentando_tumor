@@ -1,8 +1,11 @@
 """
-Treino de U-Net (ResNet34) para segmentação binária (tumor vs. fundo) no MMOTU/OTU_2d.
+Treino de modelos de segmentação binária (tumor vs. fundo) no MMOTU/OTU_2d.
+Suporta múltiplas arquiteturas (Unet, PSPNet, DeepLabV3Plus) pra montar um benchmark comparativo.
 
 Uso:
-    python3 train.py --root_dir ~/Empresa/MMOTU/OTU_2d --epochs 50 --batch_size 8
+    python3 train.py --root_dir ~/Empresa/MMOTU/OTU_2d --architecture unet --epochs 50
+    python3 train.py --root_dir ~/Empresa/MMOTU/OTU_2d --architecture pspnet --epochs 50
+    python3 train.py --root_dir ~/Empresa/MMOTU/OTU_2d --architecture deeplabv3plus --epochs 50
 """
 
 import argparse
@@ -18,22 +21,31 @@ from torchmetrics.classification import BinaryJaccardIndex, BinaryF1Score
 from dataset import MMOTUSegDataset
 from transforms import get_train_transform, get_val_transform
 
+ARCHITECTURES = {
+    "unet": smp.Unet,
+    "pspnet": smp.PSPNet,
+    "deeplabv3plus": smp.DeepLabV3Plus,
+}
+
 
 def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("--root_dir", type=str, required=True, help="Caminho para OTU_2d")
+    p.add_argument("--architecture", type=str, default="unet", choices=list(ARCHITECTURES.keys()))
     p.add_argument("--epochs", type=int, default=50)
     p.add_argument("--batch_size", type=int, default=8)
     p.add_argument("--lr", type=float, default=1e-4)
     p.add_argument("--img_size", type=int, default=512)
     p.add_argument("--num_workers", type=int, default=4)
-    p.add_argument("--out_dir", type=str, default="./checkpoints")
+    p.add_argument("--out_dir", type=str, default="./checkpoints",
+                   help="Cada arquitetura/encoder gera sua própria subpasta aqui")
     p.add_argument("--encoder", type=str, default="resnet34")
     return p.parse_args()
 
 
-def build_model(encoder: str):
-    return smp.Unet(
+def build_model(architecture: str, encoder: str):
+    model_class = ARCHITECTURES[architecture]
+    return model_class(
         encoder_name=encoder,
         encoder_weights="imagenet",
         in_channels=3,
@@ -85,8 +97,10 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Usando device: {device}")
 
-    out_dir = Path(args.out_dir)
+    run_name = f"{args.architecture}_{args.encoder}"
+    out_dir = Path(args.out_dir) / run_name
     out_dir.mkdir(parents=True, exist_ok=True)
+    print(f"Modelo: {run_name} -- salvando em {out_dir}")
 
     # salva os hiperparâmetros usados -- importante pra reprodutibilidade no artigo
     with open(out_dir / "config.json", "w") as f:
@@ -108,7 +122,7 @@ def main():
         num_workers=args.num_workers, pin_memory=True,
     )
 
-    model = build_model(args.encoder).to(device)
+    model = build_model(args.architecture, args.encoder).to(device)
 
     dice_loss = smp.losses.DiceLoss(mode="binary")
     bce_loss = torch.nn.BCEWithLogitsLoss()
@@ -151,7 +165,7 @@ def main():
 
         if val_stats["iou"] > best_iou:
             best_iou = val_stats["iou"]
-            ckpt_path = out_dir / f"best_{args.encoder}.pth"
+            ckpt_path = out_dir / "best_model.pth"
             torch.save(model.state_dict(), ckpt_path)
             print(f"  -> novo melhor modelo salvo (IoU={best_iou:.4f}) em {ckpt_path}")
 
@@ -160,13 +174,15 @@ def main():
         with open(out_dir / "history.json", "w") as f:
             json.dump(history, f, indent=2)
 
-    print(f"Treino finalizado. Melhor IoU de validação: {best_iou:.4f}")
+    print(f"Treino finalizado ({run_name}). Melhor IoU de validação: {best_iou:.4f}")
     print(f"Histórico salvo em: {out_dir / 'history.json'}")
-    print("\nPróximo passo -- avaliação final no conjunto de TESTE:")
+    print(f"\nPróximo passo -- avaliação final no conjunto de TESTE:")
     print(
         f"  python3 evaluate.py --root_dir {args.root_dir} "
-        f"--checkpoint {out_dir / f'best_{args.encoder}.pth'} "
-        f"--history {out_dir / 'history.json'} --encoder {args.encoder}"
+        f"--architecture {args.architecture} --encoder {args.encoder} "
+        f"--checkpoint {out_dir / 'best_model.pth'} "
+        f"--history {out_dir / 'history.json'} "
+        f"--out_dir ./results/{run_name}"
     )
 
 

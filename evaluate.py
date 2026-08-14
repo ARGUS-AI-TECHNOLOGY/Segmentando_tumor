@@ -30,6 +30,12 @@ from torchmetrics.classification import BinaryROC, BinaryAUROC, BinaryConfusionM
 from dataset import MMOTUSegDataset
 from transforms import get_val_transform
 
+ARCHITECTURES = {
+    "unet": smp.Unet,
+    "pspnet": smp.PSPNet,
+    "deeplabv3plus": smp.DeepLabV3Plus,
+}
+
 IMAGENET_MEAN = np.array([0.485, 0.456, 0.406])
 IMAGENET_STD = np.array([0.229, 0.224, 0.225])
 
@@ -38,6 +44,7 @@ def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("--root_dir", type=str, required=True)
     p.add_argument("--checkpoint", type=str, required=True)
+    p.add_argument("--architecture", type=str, default="unet", choices=list(ARCHITECTURES.keys()))
     p.add_argument("--history", type=str, default=None, help="Caminho pro history.json do treino")
     p.add_argument("--split", type=str, default="test", help="Nome do arquivo .txt a avaliar")
     p.add_argument("--encoder", type=str, default="resnet34")
@@ -121,7 +128,8 @@ def main():
     print(f"Avaliando em {len(test_ds)} imagens do split '{args.split}'")
 
     # -------------------- modelo --------------------
-    model = smp.Unet(
+    model_class = ARCHITECTURES[args.architecture]
+    model = model_class(
         encoder_name=args.encoder, encoder_weights=None, in_channels=3, classes=1
     )
     state_dict = torch.load(args.checkpoint, map_location=device)
@@ -193,6 +201,8 @@ def main():
     auc = auroc_metric.compute().item()
 
     metrics_summary = {
+        "architecture": args.architecture,
+        "encoder": args.encoder,
         "n_test_images": len(test_ds),
         "pixel_level": {
             "IoU": round(float(pixel_iou), 4),
