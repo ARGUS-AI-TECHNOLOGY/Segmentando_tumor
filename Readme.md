@@ -56,17 +56,16 @@ Coloque a pasta `OTU_2d/` na raiz do repositório (ela já está no `.gitignore`
 
 ### Gerando os splits de treino/validação/teste
 
-A base vem só com `train.txt` (1000 imagens) e `val.txt` (469 imagens). Pra ter uma validação de verdade sem tocar no conjunto de teste, dividimos o `train.txt` original em treino (85%) + validação (15%), e o `val.txt` original vira o `test.txt`:
-
 ```bash
-python3 split_train_val.py --root_dir ./OTU_2d
+python3 create_splits.py --root_dir ./OTU_2d --train_frac 0.70 --val_frac 0.15 --test_frac 0.15
 ```
 
-Isso gera:
-- `train.txt` novo — 850 imagens (usado pra treinar)
-- `val.txt` novo — 150 imagens (usado durante o treino, pra salvar o melhor checkpoint)
-- `test.txt` — 469 imagens (cópia do `val.txt` original — **só é usado uma vez**, na avaliação final)
-- `train_full_original.txt` — backup do `train.txt` original, com as 1000 imagens
+Isso lê a lista de imagens em `images/` e gera, de forma reprodutível (seed fixa):
+- `train.txt` — 1028 imagens (70%)
+- `val.txt` — 220 imagens (15%) — usado durante o treino, pra salvar o melhor checkpoint
+- `test.txt` — 221 imagens (15%) — usado **uma única vez**, na avaliação final
+
+> **Limitação metodológica a documentar no artigo**: esse split é feito em nível de *imagem*, não de *paciente* — a base pública não disponibiliza ID de paciente, então não é possível garantir que imagens do mesmo paciente não fiquem espalhadas entre treino/val/teste.
 
 ## Treinando
 
